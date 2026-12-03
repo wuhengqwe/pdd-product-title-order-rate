@@ -1,0 +1,8 @@
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+/outputs/
+/node_modules/
+/.playwright/

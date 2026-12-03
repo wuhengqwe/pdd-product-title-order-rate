@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
+  <title>拼多多推广出单率</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./vendor/xlsx.full.min.js" defer></script>
+  <script src="./app.mjs" type="module"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="frame header-inner">
+      <div>
+        <h1>拼多多推广出单率</h1>
+        <p>按商品名称与推广标题对照净成交表现</p>
+      </div>
+      <span class="privacy">表格在当前浏览器处理</span>
+    </div>
+  </header>
+  <main class="frame">
+    <section class="panel" aria-labelledby="source-heading">
+      <h2 id="source-heading">选择两份表格</h2>
+      <div class="sources">
+        <div class="source">
+          <label class="source-title" for="template-file">新链接模板</label>
+          <p>商品 ID、商品名称</p>
+          <input id="template-file" type="file" accept=".xlsx,.xls">
+          <label id="template-select-label" class="sheet-label" hidden>模板工作表 <select id="template-sheet"></select></label>
+          <p class="input-status" id="template-status" aria-live="polite"></p>
+          <button class="text-button" type="button" data-sample="template">下载新链接模板示例</button>
+        </div>
+        <div class="source">
+          <label class="source-title" for="report-file">推广报表</label>
+          <p>商品 ID、商品名称、推广名称、净成交笔数</p>
+          <input id="report-file" type="file" accept=".xlsx,.xls">
+          <label id="report-select-label" class="sheet-label" hidden>报表工作表 <select id="report-sheet"></select></label>
+          <p class="input-status" id="report-status" aria-live="polite"></p>
+          <button class="text-button" type="button" data-sample="report">下载推广报表模板示例</button>
+        </div>
+      </div>
+      <div class="action-bar">
+        <button id="calculate" class="primary" type="button" disabled>匹配并计算</button>
+        <span id="message" role="status"></span>
+      </div>
+      <details class="rules">
+        <summary>查看统计口径</summary>
+        <ul>
+          <li>商品名称组沿用旧表的名称匹配与整数百分比出单率。</li>
+          <li>推广标题组先按商品 ID 查推广名称，再统计报表中标题完全相同的全部商品 ID。标题两端空格会去掉。</li>
+          <li>出单率＝净成交笔数大于 0 的链接数 ÷ 同组链接数。同一推广标题下，每个商品 ID 只计一次。</li>
+          <li>商品 ID 对不上、标题缺失或存在冲突时，推广标题指标留空。下载结果可查看对应状态和 Excel 行号。</li>
+        </ul>
+      </details>
+    </section>
+
+    <section id="results" class="panel results" aria-labelledby="results-heading" hidden>
+      <div class="results-heading">
+        <div>
+          <h2 id="results-heading">合并结果</h2>
+          <p id="match-note" class="match-note"></p>
+        </div>
+        <button id="download" class="primary" type="button">下载合并 Excel</button>
+      </div>
+      <dl class="counts" id="counts"></dl>
+      <div class="filters">
+        <label>搜索 <input id="query" type="search" placeholder="商品 ID、商品名称或推广标题"></label>
+        <label>匹配状态 <select id="filter">
+          <option value="all">全部</option>
+          <option value="matched">已匹配</option>
+          <option value="pending">待核对</option>
+        </select></label>
+      </div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="合并结果表">
+        <table>
+          <thead>
+            <tr>
+              <th rowspan="2" scope="col">商品 ID</th>
+              <th rowspan="2" scope="col">商品名称</th>
+              <th colspan="3" scope="colgroup" class="group">按商品名称</th>
+              <th colspan="5" scope="colgroup" class="group title-group">按推广标题</th>
+              <th rowspan="2" scope="col">推广标题匹配状态</th>
+            </tr>
+            <tr>
+              <th scope="col">最大净成交笔数</th><th scope="col">大于0的链接数</th><th scope="col">出单率</th>
+              <th scope="col">推广标题</th><th scope="col">链接总数</th>
+              <th scope="col">最大净成交笔数</th><th scope="col">大于0的链接数</th><th scope="col">出单率</th>
+            </tr>
+          </thead>
+          <tbody id="result-rows"></tbody>
+        </table>
+      </div>
+      <nav class="pagination" aria-label="结果分页">
+        <span id="page-label" aria-live="polite"></span>
+        <div>
+          <button id="previous" type="button">上一页</button>
+          <button id="next" type="button">下一页</button>
+        </div>
+      </nav>
+    </section>
+  </main>
+</body>
+</html>
