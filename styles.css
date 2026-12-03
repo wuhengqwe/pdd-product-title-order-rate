@@ -43,6 +43,8 @@ button:disabled { opacity: .48; cursor: default; }
 .sheet-label select { min-width: 0; max-width: 100%; }
 :focus-visible { outline: 3px solid #5489df; outline-offset: 2px; }
 .action-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 17px; }
+.action-bar select { max-width: 100%; }
+.action-bar label, .action-bar select { font-size: .875rem; }
 #message, .rules { font-size: .875rem; color: var(--muted); }
 .error { color: #a12424 !important; }
 .rules { margin-top: 14px; line-height: 1.7; }

@@ -15,7 +15,7 @@
     <div class="frame header-inner">
       <div>
         <h1>拼多多推广出单率</h1>
-        <p>按商品名称和「商品名称＋推广标题」统计净成交</p>
+        <p>按去日期的推广标题统计净成交与出单率</p>
       </div>
       <span class="privacy">表格在当前浏览器处理</span>
     </div>
@@ -42,6 +42,11 @@
         </div>
       </div>
       <div class="action-bar">
+        <label for="group-mode">统计口径</label>
+        <select id="group-mode">
+          <option value="title">17:12 版 · 按推广标题</option>
+          <option value="product-title" selected>18:26 版 · 按商品名称＋推广标题</option>
+        </select>
         <button id="calculate" class="primary" type="button" disabled>匹配并计算</button>
         <span id="message" role="status"></span>
       </div>
@@ -49,7 +54,8 @@
         <summary>查看统计口径</summary>
         <ul>
           <li>商品名称组沿用旧表的名称匹配与整数百分比出单率。</li>
-          <li>推广标题指标按报表的商品名称＋推广标题分组。用模板商品 ID 查到报表的商品名称和推广标题后，将对应分组指标回填。</li>
+          <li>两种口径都先去掉推广标题开头的日期，例如「08/24开」按「开」核对。标题中的成本、运费、投产比和规格数值保留。</li>
+          <li>17:12 版按去日期的推广标题分组。18:26 版还要求报表商品名称相同。用模板商品 ID 查报表并回填对应分组的指标。</li>
           <li>出单率＝净成交笔数大于 0 的链接数 ÷ 同组链接数。每组内每个商品 ID 只计一次。</li>
           <li>下载的 Excel 包含报表的完整分组汇总页。商品 ID 对不上或报表有冲突时，模板对应指标留空，原因见「匹配核对」。</li>
         </ul>
@@ -80,12 +86,12 @@
               <th rowspan="2" scope="col">商品 ID</th>
               <th rowspan="2" scope="col">商品名称</th>
               <th colspan="3" scope="colgroup" class="group">按商品名称</th>
-              <th colspan="5" scope="colgroup" class="group title-group">按商品名称＋推广标题</th>
+              <th colspan="5" scope="colgroup" class="group title-group" id="title-group-heading">按商品名称＋推广标题</th>
               <th rowspan="2" scope="col">推广标题匹配状态</th>
             </tr>
             <tr>
               <th scope="col">最大净成交笔数</th><th scope="col">大于0的链接数</th><th scope="col">出单率</th>
-              <th scope="col">推广标题</th><th scope="col">链接总数</th>
+              <th scope="col">推广标题（去日期）</th><th scope="col">链接总数</th>
               <th scope="col">最大净成交笔数</th><th scope="col">大于0的链接数</th><th scope="col">出单率</th>
             </tr>
           </thead>

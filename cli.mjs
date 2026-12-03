@@ -7,7 +7,7 @@ import { analyze, createExport, createSample, findTables, readWorkbook, VERSION 
 const require = createRequire(import.meta.url);
 const XLSX = require('./vendor/xlsx.full.min.js');
 const usage = `v${VERSION}
-node cli.mjs <新链接模板> <推广报表> <合并结果.xlsx> [--template-sheet 工作表] [--report-sheet 工作表]
+node cli.mjs <新链接模板> <推广报表> <合并结果.xlsx> [--group-by title|product-title] [--template-sheet 工作表] [--report-sheet 工作表]
 node cli.mjs --sample template|report <字段模板.xlsx>`;
 
 function selectTable(workbook, kind, name) {
@@ -30,6 +30,7 @@ try {
     options: {
       help: { type: 'boolean' },
       sample: { type: 'string' },
+      'group-by': { type: 'string', default: 'product-title' },
       'template-sheet': { type: 'string' },
       'report-sheet': { type: 'string' },
     },
@@ -47,9 +48,9 @@ try {
     const reportBook = readWorkbook(XLSX, readFileSync(reportPath));
     const template = selectTable(templateBook, 'template', values['template-sheet']);
     const report = selectTable(reportBook, 'report', values['report-sheet']);
-    const result = analyze(template, report);
+    const result = analyze(template, report, values['group-by']);
     writeWorkbook(createExport(XLSX, templateBook, template, result), outputPath);
-    console.log(JSON.stringify({ version: VERSION, ...result.counts, issues: result.issues.length, output: resolve(outputPath) }));
+    console.log(JSON.stringify({ version: VERSION, groupBy: result.mode, ...result.counts, issues: result.issues.length, output: resolve(outputPath) }));
   }
 } catch (error) {
   console.error(error.message);

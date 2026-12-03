@@ -1,4 +1,4 @@
-import { analyze, createExport, createSample, findTables, readWorkbook } from './core.mjs';
+import { analyze, createExport, createSample, findTables, groupModes, readWorkbook } from './core.mjs';
 
 const XLSX = window.XLSX;
 const element = id => document.getElementById(id);
@@ -75,7 +75,7 @@ function renderCounts(counts) {
     ['模板链接', counts.templateRows],
     ['推广报表明细', counts.reportRows],
     ['按商品名称匹配', counts.nameMatched],
-    ['模板组合指标已回填', counts.titleCalculated],
+    ['模板推广指标已回填', counts.titleCalculated],
   ];
   element('counts').replaceChildren(...entries.map(([label, value]) => {
     const item = document.createElement('div');
@@ -88,10 +88,12 @@ function renderCounts(counts) {
   }));
   const note = element('match-note');
   note.classList.toggle('warning', counts.titleCalculated < counts.templateRows);
-  const reportSummary = `Excel 含报表全部 ${number.format(counts.reportGroups)} 个商品名称＋推广标题分组。`;
+  const mode = groupModes[result.mode];
+  const reportSummary = `Excel 的「${mode.sheet}」包含 ${number.format(counts.reportGroups)} 个分组。`;
+  element('title-group-heading').textContent = mode.label;
   note.textContent = counts.idMatched === 0
-    ? `两份表格没有相同商品 ID。合并页的组合指标留空。${reportSummary}`
-    : `匹配到 ${number.format(counts.idMatched)} 条商品 ID，回填 ${number.format(counts.titleGroups)} 个组合的指标。${reportSummary}`;
+    ? `两份表格没有相同商品 ID。合并页的推广指标留空。${reportSummary}`
+    : `匹配到 ${number.format(counts.idMatched)} 条商品 ID，回填 ${number.format(counts.titleGroups)} 个分组的指标。${reportSummary}`;
 }
 
 function renderRows() {
@@ -100,7 +102,8 @@ function renderRows() {
   const filter = element('filter').value;
   const rows = result.rows.filter(row => {
     const statusMatch = filter === 'all' || (filter === 'matched') === (row.status === '已匹配');
-    const queryMatch = !query || [row.id, row.rawId, row.name, row.title, row.reportName].some(value => value?.toLowerCase().includes(query));
+    const queryMatch = !query || [row.id, row.rawId, row.name, row.title, row.originalTitle, row.reportName]
+      .some(value => value?.toLowerCase().includes(query));
     return statusMatch && queryMatch;
   });
   const pages = Math.max(1, Math.ceil(rows.length / pageSize));
@@ -136,10 +139,11 @@ function renderRows() {
   element('next').disabled = page >= pages;
 }
 
+element('group-mode').addEventListener('change', clearResult);
 element('calculate').addEventListener('click', () => {
   clearResult();
   try {
-    result = analyze(sources.template.table, sources.report.table);
+    result = analyze(sources.template.table, sources.report.table, element('group-mode').value);
     page = 1;
     element('query').value = '';
     element('filter').value = 'all';
@@ -164,7 +168,8 @@ element('next').addEventListener('click', () => { page++; renderRows(); });
 element('download').addEventListener('click', () => {
   try {
     const { workbook, table } = sources.template;
-    XLSX.writeFile(createExport(XLSX, workbook, table, result), '相似品卡投产表_商品名称加推广标题出单率.xlsx', {
+    const { version } = groupModes[result.mode];
+    XLSX.writeFile(createExport(XLSX, workbook, table, result), `推广出单率_${version}_标题去日期.xlsx`, {
       compression: true, cellStyles: true,
     });
   } catch (error) {
