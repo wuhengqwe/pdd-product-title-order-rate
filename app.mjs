@@ -91,9 +91,11 @@ function renderCounts(counts) {
   const mode = groupModes[result.mode];
   const reportSummary = `Excel 的「${mode.sheet}」包含 ${number.format(counts.reportGroups)} 个分组。`;
   element('title-group-heading').textContent = mode.label;
-  note.textContent = counts.idMatched === 0
-    ? `两份表格没有相同商品 ID。合并页的推广指标留空。${reportSummary}`
-    : `匹配到 ${number.format(counts.idMatched)} 条商品 ID，回填 ${number.format(counts.titleGroups)} 个分组的指标。${reportSummary}`;
+  const matchSummary = `商品 ID 命中 ${number.format(counts.idMatched)} 条。同商品标题回填 ${number.format(counts.nameFallbackMatched)} 条。`;
+  const candidateSummary = counts.nameFallbackMultiple
+    ? `${number.format(counts.nameFallbackMultiple)} 条有多个推广标题，详见 Excel 的「同标题推广候选」。`
+    : '';
+  note.textContent = matchSummary + candidateSummary + reportSummary;
 }
 
 function renderRows() {
@@ -102,7 +104,8 @@ function renderRows() {
   const filter = element('filter').value;
   const rows = result.rows.filter(row => {
     const statusMatch = filter === 'all' || (filter === 'matched') === (row.status === '已匹配');
-    const queryMatch = !query || [row.id, row.rawId, row.name, row.title, row.originalTitle, row.reportName]
+    const queryMatch = !query || [row.id, row.rawId, row.name, row.title, row.originalTitle, row.reportName, row.reportId,
+      ...row.candidates.map(candidate => candidate.title)]
       .some(value => value?.toLowerCase().includes(query));
     return statusMatch && queryMatch;
   });
@@ -112,9 +115,10 @@ function renderRows() {
   const fragment = document.createDocumentFragment();
   for (const row of rows.slice(start, start + pageSize)) {
     const { nameMetrics: name, titleMetrics: title } = row;
+    const status = row.status === '已匹配' ? `已匹配（${row.matchMethod}）` : row.status;
     const values = [
       row.id ?? row.rawId, row.name, name.max, name.positive, percent(name.rate, 0),
-      row.title, title?.total, title?.max, title?.positive, percent(title?.rate, 2), row.status,
+      row.title, title?.total, title?.max, title?.positive, percent(title?.rate, 2), status,
     ];
     const tr = document.createElement('tr');
     values.forEach((value, index) => {
@@ -169,7 +173,7 @@ element('download').addEventListener('click', () => {
   try {
     const { workbook, table } = sources.template;
     const { version } = groupModes[result.mode];
-    XLSX.writeFile(createExport(XLSX, workbook, table, result), `推广出单率_${version}_标题去日期.xlsx`, {
+    XLSX.writeFile(createExport(XLSX, workbook, table, result), `推广出单率_${version}_同商品标题补匹配.xlsx`, {
       compression: true, cellStyles: true,
     });
   } catch (error) {

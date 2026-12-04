@@ -1,4 +1,4 @@
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 export const groupModes = {
   title: { label: '按推广标题', sheet: '推广标题汇总', prefix: '同推广标题', version: '17点12版' },
@@ -38,6 +38,9 @@ function exportColumns(mode) {
     ['推广标题匹配状态', row => row.status],
     ['推广报表商品名称', row => row.reportName],
     ['核对用推广标题（去日期）', row => row.title],
+    ['推广匹配方式', row => row.matchMethod],
+    ['报表商品ID示例', row => row.reportId],
+    ['同商品标题的候选推广数', row => row.candidates.length || undefined],
   ];
 }
 
@@ -164,10 +167,17 @@ function addIssue(issues, table, row, field, reason) {
   issues.push({ source: table.source, sheet: table.name, row: row.index + 1, id: row.id ?? row.rawId, field, reason });
 }
 
+function rememberGroup(index, matchKey, groupKey, source) {
+  if (!index.has(matchKey)) index.set(matchKey, new Map());
+  const matches = index.get(matchKey);
+  if (!matches.get(groupKey)?.reportId) matches.set(groupKey, source);
+}
+
 function indexReport(report, issues, mode) {
   const byName = new Map();
   const reportIds = new Set();
   const groupsById = new Map();
+  const groupsByName = new Map();
   const groups = new Map();
   const byProduct = mode === 'product-title';
   let reportRows = 0;
@@ -192,13 +202,13 @@ function indexReport(report, issues, mode) {
     if (!groups.has(key)) groups.set(key, { name: row.name, title, originals: new Set(), links: new Map(), invalidId: false });
     const group = groups.get(key);
     group.originals.add(row.title);
+    const source = { originalTitle: row.title, reportName: row.name, reportId: row.id };
+    if (product) rememberGroup(groupsByName, product, key, source);
     if (!row.id) {
       group.invalidId = true;
       continue;
     }
-    if (!groupsById.has(row.id)) groupsById.set(row.id, new Map());
-    const idGroups = groupsById.get(row.id);
-    if (!idGroups.has(key)) idGroups.set(key, { originalTitle: row.title, reportName: row.name });
+    rememberGroup(groupsById, row.id, key, source);
     const { links } = group;
     if (links.has(row.id)) {
       const consistent = links.get(row.id) === row.sales;
@@ -221,20 +231,24 @@ function indexReport(report, issues, mode) {
     const [originalTitle] = originals;
     reportGroups.set(key, { name, title, originalTitle, originalTitleCount: originals.size, metrics, status });
   }
-  return { byName, reportGroups, groupsById, reportIds, reportRows };
+  return { byName, reportGroups, groupsById, groupsByName, reportIds, reportRows };
 }
 
 export function analyze(template, report, mode = 'product-title') {
   if (!Object.hasOwn(groupModes, mode)) throw new Error('统计口径请选择 title 或 product-title。');
   const issues = [];
-  const { byName, reportGroups, groupsById, reportIds, reportRows } = indexReport(report, issues, mode);
+  const { byName, reportGroups, groupsById, groupsByName, reportIds, reportRows } = indexReport(report, issues, mode);
   const seen = new Set();
   const usedGroups = new Set();
   let nameMatched = 0;
   let idMatched = 0;
   let titleCalculated = 0;
+  let missingIds = 0;
+  let nameFallbackMatched = 0;
+  let nameFallbackMultiple = 0;
   const rows = tableRows(template).map(row => {
-    const nameStats = byName.get(nameKey(row.name));
+    const product = nameKey(row.name);
+    const nameStats = byName.get(product);
     if (nameStats) nameMatched++;
     const nameMetrics = {
       max: nameStats?.max ?? 0,
@@ -244,38 +258,50 @@ export function analyze(template, report, mode = 'product-title') {
 
     if (seen.has(row.id)) addIssue(issues, template, row, '商品ID', '模板中商品 ID 重复，保留原行');
     if (row.id) seen.add(row.id);
-    const idGroups = groupsById.get(row.id);
     const idFound = reportIds.has(row.id);
     if (idFound) idMatched++;
+    else if (row.id) missingIds++;
+    const nameGroups = row.id && !idFound ? groupsByName.get(product) : undefined;
+    const candidates = nameGroups ? Array.from(nameGroups, ([key, source]) => ({
+      ...reportGroups.get(key),
+      ...source,
+    })) : [];
+    const matches = idFound ? groupsById.get(row.id) : nameGroups;
     let title = '';
     let originalTitle = '';
     let reportName = '';
+    let reportId = '';
+    let matchMethod = '';
     let titleMetrics;
     let status;
     if (!row.id) {
       status = '商品 ID 无效';
-    } else if (!idFound) {
-      status = '推广报表无此商品 ID';
-    } else if (!idGroups?.size) {
+    } else if (!idFound && !matches?.size) {
+      status = nameStats ? '同标题商品无可核对的推广标题' : '推广报表无此商品 ID 或同标题商品';
+    } else if (!matches?.size) {
       status = mode === 'title' ? '报表的推广标题不可用' : '报表的商品名称或推广标题不可用';
-    } else if (idGroups.size > 1) {
-      status = '同一商品 ID 对应多个统计分组';
+    } else if (matches.size > 1) {
+      status = idFound ? '同一商品 ID 对应多个统计分组' : '同标题商品有多个推广标题';
+      if (!idFound) nameFallbackMultiple++;
     } else {
-      const [[key, source]] = idGroups;
+      const [[key, source]] = matches;
       const group = reportGroups.get(key);
       title = group.title;
       originalTitle = source.originalTitle;
       reportName = source.reportName;
+      reportId = source.reportId;
+      matchMethod = idFound ? '商品 ID' : '同商品标题';
       status = group.status;
       if (group.metrics) {
         status = '已匹配';
         usedGroups.add(key);
         titleCalculated++;
+        if (!idFound) nameFallbackMatched++;
         titleMetrics = group.metrics;
       }
     }
     if (status !== '已匹配') addIssue(issues, template, row, '推广标题匹配', status);
-    return { ...row, nameMetrics, title, originalTitle, reportName, titleMetrics, status };
+    return { ...row, nameMetrics, title, originalTitle, reportName, reportId, matchMethod, candidates, titleMetrics, status };
   });
   if (!rows.length || !reportRows) throw new Error('新链接模板和推广报表都需要至少一条数据。');
   return {
@@ -286,7 +312,8 @@ export function analyze(template, report, mode = 'product-title') {
     counts: {
       templateRows: rows.length, reportRows, nameMatched, idMatched, titleCalculated,
       titleGroups: usedGroups.size, reportGroups: reportGroups.size,
-      missingIds: rows.filter(row => row.status === '推广报表无此商品 ID').length,
+      missingIds, nameFallbackMatched, nameFallbackMultiple,
+      nameFallbackCandidates: rows.reduce((total, row) => total + row.candidates.length, 0),
     },
   };
 }
@@ -329,7 +356,7 @@ export function createExport(XLSX, workbook, template, result) {
       sheet['!ref'] = XLSX.utils.encode_range(range);
       sheet['!cols'] = [...(sheet['!cols'] ?? [])];
       sheet['!cols'][template.columns.id] = { wch: 22 };
-      positions.forEach((col, index) => { sheet['!cols'][col] = { wch: [16, 16, 12, 48, 23, 30, 30, 25, 38, 44, 48][index] }; });
+      positions.forEach((col, index) => { sheet['!cols'][col] = { wch: [16, 16, 12, 48, 23, 30, 30, 25, 38, 44, 48, 17, 22, 24][index] }; });
     }
     XLSX.utils.book_append_sheet(output, sheet, name);
   }
@@ -352,6 +379,25 @@ export function createExport(XLSX, workbook, template, result) {
     if (rate) rate.z = '0.00%';
   }
   XLSX.utils.book_append_sheet(output, summary, groupModes[result.mode].sheet, true);
+  if (result.counts.nameFallbackCandidates) {
+    const candidates = XLSX.utils.aoa_to_sheet([
+      ['模板行号', '模板商品ID', '模板商品标题', '报表商品标题', '报表商品ID示例', '原始推广标题示例',
+        '推广标题（去日期）', '链接总数', '最大净成交笔数', '大于0的链接数', '出单率', '核对状态'],
+      ...result.rows.flatMap(row => row.candidates.map(candidate => [
+        row.index + 1, row.id, row.name, candidate.reportName, candidate.reportId, candidate.originalTitle,
+        candidate.title, candidate.metrics?.total, candidate.metrics?.max, candidate.metrics?.positive,
+        candidate.metrics?.rate, candidate.status === '已统计'
+          ? (row.candidates.length === 1 ? '唯一，已回填' : '多个推广标题，待核对')
+          : candidate.status,
+      ])),
+    ]);
+    candidates['!cols'] = [13, 22, 42, 42, 22, 50, 50, 12, 19, 19, 13, 29].map(wch => ({ wch }));
+    candidates['!autofilter'] = { ref: candidates['!ref'] };
+    for (let r = 2; r <= result.counts.nameFallbackCandidates + 1; r++) {
+      if (candidates[`K${r}`]) candidates[`K${r}`].z = '0.00%';
+    }
+    XLSX.utils.book_append_sheet(output, candidates, '同标题推广候选', true);
+  }
   if (result.issues.length) {
     const details = XLSX.utils.aoa_to_sheet([
       ['来源', '工作表', 'Excel行号', '商品ID', '字段', '核对说明'],
