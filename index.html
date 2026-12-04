@@ -4,26 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' data:">
-  <title>拼多多推广出单率</title>
+  <title>商品推广出单率 · 18:26 版</title>
+  <meta name="description" content="导入拼多多推广报表和新链接模板，按商品名称及去日期的推广标题计算出单率。">
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <script src="./vendor/xlsx.full.min.js" defer></script>
   <script src="./app.mjs" type="module"></script>
 </head>
 <body>
-  <header class="top">
-    <div class="frame header-inner">
-      <div>
-        <h1>拼多多推广出单率</h1>
-        <p>按去日期的推广标题统计净成交与出单率</p>
-      </div>
-      <span class="privacy">表格在当前浏览器处理</span>
-    </div>
-  </header>
   <main class="frame">
-    <section class="panel" aria-labelledby="source-heading">
-      <h2 id="source-heading">选择两份表格</h2>
+    <section class="panel import-panel" aria-labelledby="source-heading">
+      <header class="intro">
+        <div>
+          <h1 id="source-heading">商品推广出单率</h1>
+          <p>按商品名称＋推广标题统计</p>
+        </div>
+        <p class="privacy">文件在当前浏览器处理</p>
+      </header>
       <div class="sources">
+        <div class="source">
+          <label class="source-title" for="report-file">拼多多推广报表</label>
+          <p>商品 ID、商品名称、推广名称、净成交笔数</p>
+          <input id="report-file" type="file" accept=".xlsx,.xls">
+          <label id="report-select-label" class="sheet-label" hidden>报表工作表 <select id="report-sheet"></select></label>
+          <p class="input-status" id="report-status" aria-live="polite"></p>
+          <button class="text-button" type="button" data-sample="report">下载推广报表模板示例</button>
+        </div>
         <div class="source">
           <label class="source-title" for="template-file">新链接模板</label>
           <p>商品 ID、商品名称</p>
@@ -32,30 +38,16 @@
           <p class="input-status" id="template-status" aria-live="polite"></p>
           <button class="text-button" type="button" data-sample="template">下载新链接模板示例</button>
         </div>
-        <div class="source">
-          <label class="source-title" for="report-file">推广报表</label>
-          <p>商品 ID、商品名称、推广名称、净成交笔数</p>
-          <input id="report-file" type="file" accept=".xlsx,.xls">
-          <label id="report-select-label" class="sheet-label" hidden>报表工作表 <select id="report-sheet"></select></label>
-          <p class="input-status" id="report-status" aria-live="polite"></p>
-          <button class="text-button" type="button" data-sample="report">下载推广报表模板示例</button>
-        </div>
       </div>
       <div class="action-bar">
-        <label for="group-mode">统计口径</label>
-        <select id="group-mode">
-          <option value="title">17:12 版 · 按推广标题</option>
-          <option value="product-title" selected>18:26 版 · 按商品名称＋推广标题</option>
-        </select>
         <button id="calculate" class="primary" type="button" disabled>匹配并计算</button>
+        <button id="download" class="download" type="button" hidden>下载合并 Excel</button>
         <span id="message" role="status"></span>
       </div>
       <details class="rules">
         <summary>查看统计口径</summary>
         <ul>
-          <li>商品名称组沿用旧表的名称匹配与整数百分比出单率。</li>
-          <li>两种口径都先去掉推广标题开头的日期，例如「08/24开」按「开」核对。标题中的成本、运费、投产比和规格数值保留。</li>
-          <li>17:12 版按去日期的推广标题分组。18:26 版还要求报表商品名称相同。</li>
+          <li>报表的商品名称和去日期的推广标题都相同才归入同组。例如「08/24开」按「开」核对，成本、运费、投产比和规格数值保留。</li>
           <li>优先用模板商品 ID 查报表。报表没有该 ID 时，用相同商品标题查历史推广。去日期后只有一个推广标题时回填对应分组。</li>
           <li>出单率＝净成交笔数大于 0 的链接数 ÷ 同组链接数。每组内每个商品 ID 只计一次。</li>
           <li>同商品标题下有多个推广标题时，Excel 的「同标题推广候选」列出各组指标。无可用分组或数据有冲突时，原因见「匹配核对」。</li>
@@ -64,13 +56,8 @@
     </section>
 
     <section id="results" class="panel results" aria-labelledby="results-heading" hidden>
-      <div class="results-heading">
-        <div>
-          <h2 id="results-heading">合并结果</h2>
-          <p id="match-note" class="match-note"></p>
-        </div>
-        <button id="download" class="primary" type="button">下载合并 Excel</button>
-      </div>
+      <h2 id="results-heading">合并结果</h2>
+      <p id="match-note" class="match-note"></p>
       <dl class="counts" id="counts"></dl>
       <div class="filters">
         <label>搜索 <input id="query" type="search" placeholder="商品 ID、商品名称或推广标题"></label>
@@ -87,7 +74,7 @@
               <th rowspan="2" scope="col">商品 ID</th>
               <th rowspan="2" scope="col">商品名称</th>
               <th colspan="3" scope="colgroup" class="group">按商品名称</th>
-              <th colspan="5" scope="colgroup" class="group title-group" id="title-group-heading">按商品名称＋推广标题</th>
+              <th colspan="5" scope="colgroup" class="group title-group">按商品名称＋推广标题</th>
               <th rowspan="2" scope="col">推广标题匹配状态</th>
             </tr>
             <tr>

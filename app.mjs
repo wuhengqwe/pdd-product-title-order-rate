@@ -1,4 +1,4 @@
-import { analyze, createExport, createSample, findTables, groupModes, readWorkbook } from './core.mjs';
+import { analyze, createExport, createSample, findTables, readWorkbook, SUMMARY_SHEET } from './core.mjs';
 
 const XLSX = window.XLSX;
 const element = id => document.getElementById(id);
@@ -21,6 +21,7 @@ function setMessage(message, error = false) {
 function clearResult() {
   result = undefined;
   element('results').hidden = true;
+  element('download').hidden = true;
   setMessage('');
 }
 
@@ -88,9 +89,7 @@ function renderCounts(counts) {
   }));
   const note = element('match-note');
   note.classList.toggle('warning', counts.titleCalculated < counts.templateRows);
-  const mode = groupModes[result.mode];
-  const reportSummary = `Excel 的「${mode.sheet}」包含 ${number.format(counts.reportGroups)} 个分组。`;
-  element('title-group-heading').textContent = mode.label;
+  const reportSummary = `Excel 的「${SUMMARY_SHEET}」包含 ${number.format(counts.reportGroups)} 个分组。`;
   const matchSummary = `商品 ID 命中 ${number.format(counts.idMatched)} 条。同商品标题回填 ${number.format(counts.nameFallbackMatched)} 条。`;
   const candidateSummary = counts.nameFallbackMultiple
     ? `${number.format(counts.nameFallbackMultiple)} 条有多个推广标题，详见 Excel 的「同标题推广候选」。`
@@ -143,17 +142,17 @@ function renderRows() {
   element('next').disabled = page >= pages;
 }
 
-element('group-mode').addEventListener('change', clearResult);
 element('calculate').addEventListener('click', () => {
   clearResult();
   try {
-    result = analyze(sources.template.table, sources.report.table, element('group-mode').value);
+    result = analyze(sources.template.table, sources.report.table);
     page = 1;
     element('query').value = '';
     element('filter').value = 'all';
     renderCounts(result.counts);
     renderRows();
     element('results').hidden = false;
+    element('download').hidden = false;
     setMessage('计算完成');
   } catch (error) {
     setMessage(error.message, true);
@@ -172,8 +171,7 @@ element('next').addEventListener('click', () => { page++; renderRows(); });
 element('download').addEventListener('click', () => {
   try {
     const { workbook, table } = sources.template;
-    const { version } = groupModes[result.mode];
-    XLSX.writeFile(createExport(XLSX, workbook, table, result), `推广出单率_${version}_同商品标题补匹配_可排序.xlsx`, {
+    XLSX.writeFile(createExport(XLSX, workbook, table, result), '商品名称与推广标题出单率_18点26版.xlsx', {
       compression: true, cellStyles: true,
     });
   } catch (error) {
