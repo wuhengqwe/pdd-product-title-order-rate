@@ -1,4 +1,4 @@
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 export const SUMMARY_SHEET = '商品与推广标题汇总';
 
 const schemas = {
@@ -47,8 +47,7 @@ function nameKey(value) {
 
 const promotionDatePrefix = /^(?:(?:19|20)\d{2}([/.-])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:(?:19|20)\d{2}年)?(?:0?[1-9]|1[0-2])月(?:0?[1-9]|[12]\d|3[01])[日号]|(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01]))(?![\d./%盒支瓶袋片粒板元件包套折-])/u;
 
-export function promotionTitleKey(value) {
-  const title = clean(value);
+function stripPromotionDate(title) {
   const normalizedWidth = halfWidth(title);
   const wrapped = /^\(([^)]+)\)/.exec(normalizedWidth);
   const candidate = wrapped ? wrapped[1].trim() : normalizedWidth;
@@ -58,6 +57,14 @@ export function promotionTitleKey(value) {
   const [year, month, day] = dateParts.length === 3 ? dateParts : [2000, ...dateParts];
   if (day > new Date(Date.UTC(year, month, 0)).getUTCDate()) return title;
   return title.slice(wrapped ? wrapped[0].length : match[0].length).trim();
+}
+
+export function promotionTitleKey(value) {
+  return halfWidth(stripPromotionDate(clean(value)))
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([/,])\s*/g, '$1')
+    .replace(/^开\/(?=\d)/, '开')
+    .replace(/^(开\d+(?:\.\d+)?保本)开(?=\/|$)/, '$1');
 }
 
 function productId(cell) {
