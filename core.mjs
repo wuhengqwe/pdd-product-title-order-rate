@@ -1,4 +1,4 @@
-export const VERSION = '1.3.0';
+export const VERSION = '1.3.1';
 
 export const groupModes = {
   title: { label: '按推广标题', sheet: '推广标题汇总', prefix: '同推广标题', version: '17点12版' },
@@ -318,9 +318,40 @@ export function analyze(template, report, mode = 'product-title') {
   };
 }
 
+function prepareSortableRange(XLSX, sheet, template, range, notes) {
+  const keptMerges = [];
+  for (const merged of sheet['!merges'] ?? []) {
+    const outside = merged.e.r < range.s.r || merged.s.r > range.e.r
+      || merged.e.c < range.s.c || merged.s.c > range.e.c;
+    if (outside) {
+      keptMerges.push(merged);
+      continue;
+    }
+    if (merged.s.r <= template.header) continue;
+    let hasDataHeader = false;
+    for (let c = merged.s.c; c <= merged.e.c; c++) {
+      if (clean(template.get(template.header, c)?.v)) {
+        hasDataHeader = true;
+        break;
+      }
+    }
+    const address = XLSX.utils.encode_cell(merged.s);
+    const cell = sheet[address];
+    // A merged text block below unnamed columns is an annotation, outside the row data.
+    if (!hasDataHeader && cell?.t === 's' && !cell.f && clean(cell.v)) {
+      notes.push([template.name, XLSX.utils.encode_range(merged), cell.v]);
+      delete sheet[address];
+    }
+  }
+  if (keptMerges.length) sheet['!merges'] = keptMerges;
+  else delete sheet['!merges'];
+  sheet['!autofilter'] = { ref: XLSX.utils.encode_range(range) };
+}
+
 export function createExport(XLSX, workbook, template, result) {
   const output = XLSX.utils.book_new();
   const columns = exportColumns(result.mode);
+  const templateNotes = [];
   for (const name of workbook.SheetNames) {
     const sheet = { ...workbook.Sheets[name] };
     if (name === template.name) {
@@ -354,6 +385,10 @@ export function createExport(XLSX, workbook, template, result) {
         e: { c: Math.max(template.range.e.c, ...positions), r: template.range.e.r },
       };
       sheet['!ref'] = XLSX.utils.encode_range(range);
+      prepareSortableRange(XLSX, sheet, template, {
+        s: { r: template.header, c: range.s.c },
+        e: range.e,
+      }, templateNotes);
       sheet['!cols'] = [...(sheet['!cols'] ?? [])];
       sheet['!cols'][template.columns.id] = { wch: 22 };
       positions.forEach((col, index) => { sheet['!cols'][col] = { wch: [16, 16, 12, 48, 23, 30, 30, 25, 38, 44, 48, 17, 22, 24][index] }; });
@@ -405,6 +440,11 @@ export function createExport(XLSX, workbook, template, result) {
     ]);
     details['!cols'] = [{ wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 22 }, { wch: 17 }, { wch: 64 }];
     XLSX.utils.book_append_sheet(output, details, '匹配核对', true);
+  }
+  if (templateNotes.length) {
+    const notes = XLSX.utils.aoa_to_sheet([['原工作表', '原合并区域', '模板说明'], ...templateNotes]);
+    notes['!cols'] = [16, 17, 100].map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(output, notes, '模板说明', true);
   }
   return output;
 }

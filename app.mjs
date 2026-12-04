@@ -173,7 +173,7 @@ element('download').addEventListener('click', () => {
   try {
     const { workbook, table } = sources.template;
     const { version } = groupModes[result.mode];
-    XLSX.writeFile(createExport(XLSX, workbook, table, result), `推广出单率_${version}_同商品标题补匹配.xlsx`, {
+    XLSX.writeFile(createExport(XLSX, workbook, table, result), `推广出单率_${version}_同商品标题补匹配_可排序.xlsx`, {
       compression: true, cellStyles: true,
     });
   } catch (error) {
