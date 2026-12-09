@@ -75,7 +75,7 @@ function renderCounts(counts) {
   const entries = [
     ['模板链接', counts.templateRows],
     ['推广报表明细', counts.reportRows],
-    ['按商品名称匹配', counts.nameMatched],
+    ['按同款同规格匹配', counts.nameMatched],
     ['模板推广指标已回填', counts.titleCalculated],
   ];
   element('counts').replaceChildren(...entries.map(([label, value]) => {
@@ -90,7 +90,7 @@ function renderCounts(counts) {
   const note = element('match-note');
   note.classList.toggle('warning', counts.titleCalculated < counts.templateRows);
   const reportSummary = `Excel 的「${SUMMARY_SHEET}」包含 ${number.format(counts.reportGroups)} 个分组。`;
-  const matchSummary = `商品 ID 命中 ${number.format(counts.idMatched)} 条。同商品标题回填 ${number.format(counts.nameFallbackMatched)} 条。`;
+  const matchSummary = `商品 ID 命中 ${number.format(counts.idMatched)} 条。同款同规格回填 ${number.format(counts.nameFallbackMatched)} 条。`;
   const candidateSummary = counts.nameFallbackMultiple
     ? `${number.format(counts.nameFallbackMultiple)} 条有多个推广标题，详见 Excel 的「同标题推广候选」。`
     : '';

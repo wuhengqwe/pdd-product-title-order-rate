@@ -1,4 +1,4 @@
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 export const SUMMARY_SHEET = '商品与推广标题汇总';
 
 const schemas = {
@@ -34,7 +34,7 @@ const exportColumns = [
   ['核对用推广标题（去日期）', row => row.title],
   ['推广匹配方式', row => row.matchMethod],
   ['报表商品ID示例', row => row.reportId],
-  ['同商品标题的候选推广数', row => row.candidates.length || undefined],
+  ['同款同规格候选推广数', row => row.candidates.length || undefined],
 ];
 
 const clean = value => String(value ?? '').trim();
@@ -43,6 +43,23 @@ const halfWidth = value => value.replace(/[\uFF01-\uFF5E]/g, char => String.from
 // Match the old page's product-name normalization.
 function nameKey(value) {
   return halfWidth(clean(value)).replace(/\s+/g, '').toLowerCase();
+}
+
+const strength = String.raw`(?:\d+(?:\.\d+)?(?:mg|mcg|kg|g|ml|l|μg|cm|mm|%))`;
+const packagedSpec = new RegExp(
+  String.raw`^(?:(?:${strength}(?:[:*]${strength})*\*)?\d+(?:片|粒|丸|袋|包|支|瓶|贴|枚|颗|板)(?:/(板|袋|瓶)\*\d+\1|\*\d+(?:板|袋|瓶))?|${strength}(?:[:*]${strength})*(?:/支)?)/(?:盒|瓶|包|袋|板)$`, 'i',
+);
+
+export function productSpecKey(value) {
+  const name = halfWidth(clean(value)).replace(/[×＊]/g, '*');
+  const fields = /^(.+?)\s+(\d\S*)(?=\s|$)/u.exec(name);
+  if (!fields || !/\S\s+\S/u.test(fields[1])) return '';
+  let spec = fields[2].toLowerCase();
+  if (!packagedSpec.test(spec)) return '';
+  spec = spec.replace(/(\d+)(片|粒)(?:\/板)?\*(\d+)板\/盒$/, (_, perBoard, unit, boards) =>
+    `${Number(perBoard) * Number(boards)}${unit}/盒`);
+  const tail = /[\p{Script=Han}】)\]]([a-z])$/iu.exec(name)?.[1].toLowerCase() ?? '';
+  return JSON.stringify([nameKey(fields[1]), spec, tail]);
 }
 
 const promotionDatePrefix = /^(?:(?:19|20)\d{2}([/.-])(?:0?[1-9]|1[0-2])\1(?:0?[1-9]|[12]\d|3[01])|(?:(?:19|20)\d{2}年)?(?:0?[1-9]|1[0-2])月(?:0?[1-9]|[12]\d|3[01])[日号]|(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01]))(?![\d./%盒支瓶袋片粒板元件包套折-])/u;
@@ -183,12 +200,12 @@ function indexReport(report, issues) {
   for (const row of tableRows(report)) {
     if (/^(?:总计|合计|汇总|注\s*[:：])/.test(row.name) && !row.id) continue;
     reportRows++;
-    const product = nameKey(row.name);
+    const product = productSpecKey(row.name);
     if (product) {
       if (!byName.has(product)) byName.set(product, emptyMetrics());
       addSales(byName.get(product), row.sales);
     } else {
-      addIssue(issues, report, row, '商品名称', '商品名称为空');
+      addIssue(issues, report, row, '商品规格', '标题缺少可核实的品牌、品名或完整包装规格');
     }
     if (!row.id) addIssue(issues, report, row, '商品ID', '需要数字文本，超过 15 位的 ID 必须以文本存储');
     else reportIds.add(row.id);
@@ -245,13 +262,13 @@ export function analyze(template, report) {
   let nameFallbackMatched = 0;
   let nameFallbackMultiple = 0;
   const rows = tableRows(template).map(row => {
-    const product = nameKey(row.name);
+    const product = productSpecKey(row.name);
     const nameStats = byName.get(product);
     if (nameStats) nameMatched++;
     const nameMetrics = {
-      max: nameStats?.max ?? 0,
-      positive: nameStats?.positive ?? 0,
-      rate: nameStats ? Math.round(nameStats.positive / nameStats.total * 100) / 100 : 0,
+      max: nameStats?.max,
+      positive: nameStats?.positive,
+      rate: nameStats ? Math.round(nameStats.positive / nameStats.total * 100) / 100 : undefined,
     };
 
     if (seen.has(row.id)) addIssue(issues, template, row, '商品ID', '模板中商品 ID 重复，保留原行');
@@ -275,11 +292,12 @@ export function analyze(template, report) {
     if (!row.id) {
       status = '商品 ID 无效';
     } else if (!idFound && !matches?.size) {
-      status = nameStats ? '同标题商品无可核对的推广标题' : '推广报表无此商品 ID 或同标题商品';
+      status = !product ? '模板商品品牌、品名或规格待核对'
+        : nameStats ? '同款同规格商品无可核对的推广标题' : '推广报表无此商品 ID 或同款同规格商品';
     } else if (!matches?.size) {
-      status = '报表的商品名称或推广标题不可用';
+      status = '报表的商品规格或推广标题待核对';
     } else if (matches.size > 1) {
-      status = idFound ? '同一商品 ID 对应多个统计分组' : '同标题商品有多个推广标题';
+      status = idFound ? '同一商品 ID 对应多个统计分组' : '同款同规格商品有多个推广标题';
       if (!idFound) nameFallbackMultiple++;
     } else {
       const [[key, source]] = matches;
@@ -288,7 +306,7 @@ export function analyze(template, report) {
       originalTitle = source.originalTitle;
       reportName = source.reportName;
       reportId = source.reportId;
-      matchMethod = idFound ? '商品 ID' : '同商品标题';
+      matchMethod = idFound ? '商品 ID' : '同款同规格';
       status = group.status;
       if (group.metrics) {
         status = '已匹配';
